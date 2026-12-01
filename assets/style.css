@@ -293,7 +293,9 @@ main { width: 100%; max-width: 860px; }
 .legal-navigation a {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   min-height: 44px;
+  text-decoration: none;
 }
 
 .legal-content {
