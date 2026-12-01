@@ -149,34 +149,6 @@ main { width: 100%; max-width: 860px; }
   font-weight: 600;
 }
 
-.not-found-page .not-found-header {
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  max-width: 520px;
-  min-height: 0;
-  margin-bottom: 32px;
-  text-align: left;
-}
-
-.not-found-avatar-slot {
-  flex: 0 0 40px;
-  height: 40px;
-}
-
-.not-found-avatar-slot .profile-avatar {
-  width: 40px;
-  height: 40px;
-  margin: 0;
-}
-
-.not-found-header .not-found-site {
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
 .not-found-content {
   max-width: 520px;
   padding-block: 0;
@@ -205,12 +177,13 @@ main { width: 100%; max-width: 860px; }
 .return-home {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   min-height: 44px;
   max-width: 100%;
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  text-underline-offset: 5px;
+  text-decoration: none;
 }
 
 .legal-navigation,

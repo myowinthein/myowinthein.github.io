@@ -292,10 +292,6 @@ function renderProfile(profile) {
   const name = typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim() : GITHUB_USER;
   const profileName = document.getElementById('profile-name');
   profileName.textContent = name;
-  if (profileName.getAttribute('data-profile') === 'compact') {
-    document.title = `Page not found | ${name}`;
-    return;
-  }
   const detailFields = ['bio', 'company', 'location'];
   for (const field of detailFields) {
     const element = document.getElementById(`profile-${field}`);
