@@ -149,9 +149,12 @@ main { width: 100%; max-width: 860px; }
   font-weight: 600;
 }
 
+.not-found-page { min-height: 100svh; }
+
 .not-found-content {
   max-width: 520px;
-  padding-block: 0;
+  margin-block: auto;
+  padding-block: 32px;
   text-align: left;
 }
 
