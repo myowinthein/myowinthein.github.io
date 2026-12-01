@@ -26,10 +26,19 @@
       current = headings.at(-1);
     }
     const nextLink = links.find(link => decodeURIComponent(link.hash.slice(1)) === current.id);
-    if (nextLink === currentLink) return;
-    currentLink?.removeAttribute('aria-current');
-    nextLink?.setAttribute('aria-current', 'location');
-    currentLink = nextLink;
+    if (nextLink !== currentLink) {
+      currentLink?.removeAttribute('aria-current');
+      nextLink?.setAttribute('aria-current', 'location');
+      currentLink = nextLink;
+    }
+    // Reveal the current item inside the menu without scrolling the document.
+    const menu = nextLink?.closest('nav');
+    if (menu && menu.scrollHeight > menu.clientHeight) {
+      const bounds = menu.getBoundingClientRect();
+      const item = nextLink.getBoundingClientRect();
+      if (item.top < bounds.top) menu.scrollTop += item.top - bounds.top;
+      else if (item.bottom > bounds.bottom) menu.scrollTop += item.bottom - bounds.bottom;
+    }
   }
   function scheduleUpdate() {
     if (!frame) frame = requestAnimationFrame(update);
@@ -37,5 +46,6 @@
   window.addEventListener('scroll', scheduleUpdate, { passive: true });
   window.addEventListener('resize', scheduleUpdate);
   window.addEventListener('pageshow', scheduleUpdate);
+  window.addEventListener('hashchange', scheduleUpdate);
   update();
 })();

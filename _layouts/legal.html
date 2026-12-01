@@ -33,11 +33,12 @@
   {% endfor %}
 {% endcapture %}
 {% capture mobile_contents %}
+</p>
 <details class="legal-mobile-contents">
   <summary>On this page</summary>
   <nav aria-label="Document sections">{{ contents_links }}</nav>
 </details>
-{{ heading_open }}{% endcapture %}
+{% endcapture %}
 
 <div class="legal-layout">
 <aside class="legal-contents" aria-label="On this page">
@@ -50,7 +51,7 @@
 </nav>
 
 <main class="legal-content">
-  {{ content | replace_first: heading_open, mobile_contents }}
+  {{ content | replace_first: '</p>', mobile_contents }}
 </main>
 
 <footer>
