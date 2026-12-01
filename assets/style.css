@@ -143,6 +143,12 @@ footer a:focus-visible .link-label {
 
 main { width: 100%; max-width: 860px; }
 
+.projects-title {
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .not-found-page .not-found-header {
   flex-direction: row;
   align-items: center;
@@ -448,6 +454,8 @@ footer {
   width: 100%;
   max-width: 860px;
   margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
   font-size: 12px;
   color: var(--muted);
 }
