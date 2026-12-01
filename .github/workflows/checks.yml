@@ -24,5 +24,6 @@ jobs:
           node --check assets/theme.js
           node --check assets/theme-controls.js
           node --check assets/script.js
+          node --check assets/legal-navigation.js
       - name: Run tests
         run: node --test test/script.test.cjs

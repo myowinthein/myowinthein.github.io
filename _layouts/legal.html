@@ -22,12 +22,35 @@
   </svg>
 </button>
 
+{% assign heading_open = '<h2 id="' %}
+{% assign sections = content | split: heading_open %}
+{% capture contents_links %}
+  {% for section in sections offset:1 %}
+    {% assign heading = section | split: '</h2>' | first %}
+    {% assign heading_id = heading | split: '"' | first %}
+    {% assign heading_text = heading | remove_first: heading_id | remove_first: '">' | strip_html %}
+    <a href="#{{ heading_id | escape }}">{{ heading_text | escape }}</a>
+  {% endfor %}
+{% endcapture %}
+{% capture mobile_contents %}
+<details class="legal-mobile-contents">
+  <summary>On this page</summary>
+  <nav aria-label="Document sections">{{ contents_links }}</nav>
+</details>
+{{ heading_open }}{% endcapture %}
+
+<div class="legal-layout">
+<aside class="legal-contents" aria-label="On this page">
+  <p>On this page</p>
+  <nav aria-label="Document sections">{{ contents_links }}</nav>
+</aside>
+<div class="legal-document">
 <nav class="legal-navigation" aria-label="Site">
   <a href="{{ '/' | relative_url }}">← Back to projects</a>
 </nav>
 
 <main class="legal-content">
-  {{ content }}
+  {{ content | replace_first: heading_open, mobile_contents }}
 </main>
 
 <footer>
@@ -37,8 +60,11 @@
     <a href="{{ '/legal/privacy-policy.html' | relative_url }}" aria-current="page"><span class="link-label">Privacy notice</span></a>
   </nav>
 </footer>
+</div>
+</div>
 
 <script src="{{ '/assets/theme-controls.js' | relative_url }}"></script>
+<script src="{{ '/assets/legal-navigation.js' | relative_url }}"></script>
 
 </body>
 </html>
