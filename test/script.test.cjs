@@ -2211,7 +2211,7 @@ test('uses safe homepages and escapes API text and URL attributes', async () => 
 
 test('uses current GitHub copy for every project without maintained overrides', async () => {
   const sandbox = loadScript(paginatedFetch([
-    repo('agent-helm', { homepage: 'https://myowinthein.github.io/agent-helm/', description: 'Updated description from GitHub.' }),
+    repo('agent-helm', { homepage: 'https://agent-helm.myowin.dev/', description: 'Updated description from GitHub.' }),
     repo('new-project', { description: 'Description from GitHub.' }),
     repo('toString', { description: 'A valid repository name.' }),
   ]));
@@ -2221,7 +2221,7 @@ test('uses current GitHub copy for every project without maintained overrides', 
   assert.match(html, /<h3 class="card-name">agent-helm<\/h3>/);
   assert.match(html, /Updated description from GitHub\./);
   assert.doesNotMatch(html, /Reusable development workflows for Claude and Codex\./);
-  assert.match(html, /href="https:\/\/myowinthein.github.io\/agent-helm\/"/);
+  assert.match(html, /href="https:\/\/agent-helm\.myowin\.dev\/"/);
   assert.match(html, /href="https:\/\/github.com\/myowinthein\/agent-helm"/);
   assert.match(html, /Description from GitHub\./);
   assert.match(html, /A valid repository name\./);

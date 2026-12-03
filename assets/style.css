@@ -315,7 +315,7 @@ main { width: 100%; max-width: 860px; }
   margin-top: 12px;
 }
 
-.legal-content a[href^="http"]:not([href="https://myowinthein.github.io"]):not([href="https://myowinthein.github.io/"]):not([href^="https://myowinthein.github.io/legal/"])::after {
+.legal-content a[href^="http"]:not([href="https://github.myowin.dev"]):not([href="https://github.myowin.dev/"]):not([href^="https://github.myowin.dev/legal/"])::after {
   content: "";
   display: inline-block;
   width: 0.875em;

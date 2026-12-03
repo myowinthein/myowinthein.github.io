@@ -9,7 +9,7 @@ permalink: /legal/privacy-policy.html
 Last updated: 24 November 2026
 
 This notice explains how information is handled when you visit
-[myowinthein.github.io](/), a personal project listing
+[github.myowin.dev](/), a personal project listing
 operated by Myo Win Thein.
 
 For privacy questions or requests, email

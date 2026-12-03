@@ -20,7 +20,7 @@ body:
     attributes:
       label: Where did it happen?
       description: Link to the affected page and name the section, project card or control.
-      placeholder: https://myowinthein.github.io, Load more button
+      placeholder: https://github.myowin.dev, Load more button
     validations:
       required: false
   - type: textarea
