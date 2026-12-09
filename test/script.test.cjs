@@ -180,14 +180,15 @@ function loadScript(
       setItem(key, value) { storage.set(key, value); },
       removeItem(key) { storage.delete(key); },
     },
-    fetch(url) {
+    fetch(url, options) {
       const pathname = new URL(url).pathname;
-      if (pathname.endsWith('/social_accounts')) return socialFetch(url);
-      if (pathname.endsWith('/repos')) return fetchImpl(url);
-      if (pathname.endsWith('/releases/latest')) return releaseFetch(url);
-      if (pathname.endsWith('/license')) return licenseFetch(url);
-      return profileFetch(url);
+      if (pathname.endsWith('/social_accounts')) return socialFetch(url, options);
+      if (pathname.endsWith('/repos')) return fetchImpl(url, options);
+      if (pathname.endsWith('/releases/latest')) return releaseFetch(url, options);
+      if (pathname.endsWith('/license')) return licenseFetch(url, options);
+      return profileFetch(url, options);
     },
+    AbortController,
     URL,
     Image: class { constructor() { images.push(this); } },
     Date: class extends Date { static now() { return (typeof now === 'function' ? now() : now) + elapsed; } },
@@ -701,6 +702,128 @@ test('bounds temporary background retries with increasing delays and no visible 
   assert.equal(sandbox.timers.size, 0);
   assert.equal(sandbox.document.getElementById('project-status').textContent, '');
   assert.equal(sandbox.document.getElementById('load-more').hidden, true);
+});
+
+for (const phase of ['fetch', 'body', 'forbidden body']) {
+  test(`times out a stalled ${phase}, preserves cached projects, and recovers quietly`, { timeout: 1000 }, async () => {
+    const storage = new Map();
+    await seedCache(storage);
+    const before = new Map(storage);
+    let requests = 0;
+    let stalledSignal;
+    let markStalled;
+    const stalled = new Promise(resolve => { markStalled = resolve; });
+    const sandbox = loadScript(async (url, { signal }) => {
+      requests += 1;
+      if (requests > 1) return response([repo('recovered')]);
+      stalledSignal = signal;
+      const hang = () => new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        markStalled();
+      });
+      if (phase === 'fetch') return hang();
+      return { ok: phase === 'body', status: phase === 'body' ? 200 : 403,
+        headers: { get() { return null; } }, json: hang };
+    }, { storage, now: CACHE_TEST_TIME + CACHE_TEST_TTL });
+    await stalled;
+    assert.match(sandbox.document.getElementById('grid').innerHTML, /cached-project/);
+    // Advance the loading indicator, then the request deadline, without real waits.
+    while (!stalledSignal.aborted) await sandbox.runNextRetry();
+    await sandbox.ready;
+    assert.equal(stalledSignal.aborted, true);
+    assert.deepEqual(storage, before, 'A timeout must not replace or renew successful cache entries');
+    assert.equal(sandbox.document.getElementById('grid').getAttribute('aria-busy'), 'false');
+    await sandbox.runNextRetry();
+    assert.equal(requests, 2);
+    assert.match(sandbox.document.getElementById('grid').innerHTML, /cached-project/);
+    const saved = JSON.parse(storage.get(CACHE_PREFIX + sandbox.projectPageUrl(1)));
+    assert.equal(saved.data[0].name, 'recovered');
+    assert.equal(sandbox.timers.size, 0);
+  });
+}
+
+for (const { retryAfter, delay } of [
+  { retryAfter: '120', delay: 121_000 },
+  { retryAfter: new Date(CACHE_TEST_TIME + 120_000).toUTCString(), delay: 121_000 },
+  { retryAfter: 'invalid', delay: 60_000 },
+  { retryAfter: new Date(CACHE_TEST_TIME - 120_000).toUTCString(), delay: 60_000 },
+]) {
+  test(`honors a service Retry-After (${retryAfter}) without a shared rate limit`, async () => {
+    const storage = new Map();
+    let requests = 0;
+    const sandbox = loadScript(async () => ++requests === 1
+      ? apiResponse(503, {}, { 'Retry-After': retryAfter }) : response([repo('recovered')]), {
+      storage, now: CACHE_TEST_TIME,
+      profileFetch: async () => response({ name: 'Available profile' }),
+    });
+    await sandbox.ready;
+    assert.equal(sandbox.document.getElementById('profile-name').textContent, 'Available profile');
+    assert.equal(sandbox.githubRetryAt(), 0);
+    assert.equal(storage.has(RATE_LIMIT_KEY), false);
+    assert.equal([...sandbox.timers.values()][0].delay, delay);
+    await sandbox.runNextRetry();
+    assert.equal(requests, 2);
+    assert.match(sandbox.document.getElementById('grid').innerHTML, /recovered/);
+    assert.equal(sandbox.timers.size, 0);
+  });
+}
+
+test('a stalled background request times out so other queued details can recover', { timeout: 1000 }, async () => {
+  let releaseRequests = 0;
+  let licenseRequests = 0;
+  let markStalled;
+  const stalled = new Promise(resolve => { markStalled = resolve; });
+  const sandbox = loadScript(paginatedFetch([repo('sample', { license: {} })]), {
+    now: CACHE_TEST_TIME,
+    releaseFetch: async (url, { signal }) => {
+      releaseRequests += 1;
+      if (releaseRequests === 1) return apiResponse(503, {});
+      if (releaseRequests > 2) return response(release());
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        markStalled();
+      });
+    },
+    licenseFetch: async () => ++licenseRequests === 1 ? apiResponse(503, {}) : response(license()),
+  });
+  await sandbox.ready;
+  const recovering = sandbox.runNextRetry();
+  await stalled;
+  await sandbox.runNextRetry();
+  await recovering;
+  assert.equal(licenseRequests, 2);
+  assert.match(sandbox.document.getElementById(sandbox.licenseElementId('sample')).innerHTML, />MIT<\/span>/);
+  assert.equal(sandbox.document.getElementById(sandbox.releaseElementId('sample')).hidden, true);
+  await sandbox.runNextRetry();
+  assert.equal(releaseRequests, 3);
+  assert.match(sandbox.document.getElementById(sandbox.releaseElementId('sample')).innerHTML, /v1.2.3/);
+  assert.equal(sandbox.timers.size, 0);
+});
+
+test('recovers a later social page directly when cache writes fail, retaining earlier links and focus', async () => {
+  const pages = [];
+  const sandbox = loadScript(undefined, {
+    now: CACHE_TEST_TIME,
+    storageApi: { getItem() { return null; }, setItem() { throw new Error('Storage full'); } },
+    socialFetch: async url => {
+      const page = Number(new URL(url).searchParams.get('page'));
+      pages.push(page);
+      if (page === 1) return response([{ provider: 'generic', url: 'https://first.example/' }], true);
+      if (pages.length === 2) return apiResponse(503, {});
+      if (pages.length === 3) return response([{ provider: 'generic', url: 'https://recovered.example/' }]);
+      return apiResponse(503, {});
+    },
+  });
+  await sandbox.ready;
+  const container = sandbox.document.getElementById('profile-links');
+  const firstLink = container.children.find(link => link.getAttribute('href') === 'https://first.example/');
+  firstLink.focus();
+  await sandbox.runNextRetry();
+  assert.deepEqual(pages, [1, 2, 2], 'The recovered response must not trigger a duplicate request');
+  assert.match(container.innerHTML, /first.example/);
+  assert.match(container.innerHTML, /recovered.example/);
+  assert.equal(sandbox.document.activeElement, firstLink);
+  assert.equal(sandbox.timers.size, 0, 'Successful recovery must not restart the retry budget');
 });
 
 for (const status of [403, 404, 410]) {

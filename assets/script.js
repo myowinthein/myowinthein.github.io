@@ -5,6 +5,7 @@ const USER_API = `https://api.github.com/users/${GITHUB_USER}`;
 const GITHUB_PROFILE = `https://github.com/${GITHUB_USER}`;
 const CACHE_PREFIX = `github-directory:v1:${GITHUB_USER}:`;
 const CACHE_TTL = 60 * 60 * 1000;
+const REQUEST_TIMEOUT = 15 * 1000;
 const DEFAULT_RETRY_DELAY = 60 * 1000;
 const MAX_STORED_RETRY_WINDOW = 24 * 60 * 60 * 1000;
 const MAX_TIMER_DELAY = 2_147_483_647;
@@ -86,13 +87,17 @@ function rememberGitHubLimit(retryAt) {
   return rateLimitUntil;
 }
 
+function responseRetryAfter(response) {
+  const value = response.headers?.get('Retry-After');
+  return value && (/^\d+$/.test(value)
+    ? Date.now() + Number(value) * 1000 : Date.parse(value));
+}
+
 function responseRetryAt(response) {
   const get = name => response.headers?.get(name);
   const exhausted = get('X-RateLimit-Remaining') === '0';
   const limited = response.status === 403 || response.status === 429;
-  const retryAfter = get('Retry-After');
-  const delay = retryAfter && (/^\d+$/.test(retryAfter)
-    ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter));
+  const delay = responseRetryAfter(response);
   const reset = exhausted ? Number(get('X-RateLimit-Reset')) * 1000 : 0;
   if (!exhausted && !(limited && (response.status === 429 || Number.isFinite(delay)))) return 0;
   const deadlines = [delay, reset].filter(value => Number.isFinite(value) && value > Date.now());
@@ -165,7 +170,17 @@ async function requestGitHub(url, validate) {
   const blockedUntil = githubRetryAt();
   if (blockedUntil) throw new GitHubRateLimitError(blockedUntil);
 
-  const response = await fetch(url);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+  try {
+    return await fetchGitHubResponse(url, validate, controller.signal);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchGitHubResponse(url, validate, signal) {
+  const response = await fetch(url, { signal });
   let retryAt = responseRetryAt(response);
   if (!response.ok) {
     if (response.status === 403 && !retryAt) {
@@ -174,13 +189,18 @@ async function requestGitHub(url, validate) {
         if (typeof error?.message === 'string' && /rate limit/i.test(error.message)) {
           retryAt = Date.now() + DEFAULT_RETRY_DELAY;
         }
-      } catch {
+      } catch (error) {
+        if (signal.aborted) throw error;
         // An ordinary HTTP error does not establish a rate limit.
       }
     }
     if (retryAt) throw new GitHubRateLimitError(rememberGitHubLimit(retryAt));
     const error = new Error(response.status);
     error.status = response.status;
+    if (response.status >= 500) {
+      const deadline = responseRetryAfter(response);
+      if (Number.isFinite(deadline) && deadline > Date.now()) error.retryAt = deadline + 1000;
+    }
     throw error;
   }
   if (retryAt) rememberGitHubLimit(retryAt);
@@ -197,6 +217,7 @@ async function requestGitHub(url, validate) {
 
 let profileWebsite = '';
 let socialAccounts = [];
+const socialPages = new Map();
 const profileAvatar = document.getElementById('profile-avatar');
 profileAvatar.addEventListener('error', () => { profileAvatar.hidden = true; });
 const favicon = document.getElementById('page-favicon');
@@ -322,22 +343,26 @@ async function loadProfile() {
   }
 }
 
-async function loadSocialLinks() {
+function renderSocialPage(page, response) {
+  socialPages.set(page, response);
+  if (!response.stale && !hasNextPage(response)) {
+    for (const savedPage of socialPages.keys()) {
+      if (savedPage > page) socialPages.delete(savedPage);
+    }
+  }
+  socialAccounts = [...socialPages].sort(([a], [b]) => a - b).flatMap(([, saved]) => saved.data);
+  renderProfileLinks();
+}
+
+async function loadSocialLinks(page = 1, recoveredResponse) {
+  if (page > 1 && !hasNextPage(socialPages.get(page - 1) || { link: '' })) return;
   try {
-    const accounts = [];
-    let page = 1;
-    let more;
-    do {
-      const response = await cachedGitHub(`${USER_API}/social_accounts?per_page=100&page=${page}`, Array.isArray, cached => {
-        socialAccounts = [...accounts, ...cached.data];
-        renderProfileLinks();
-      }, loadSocialLinks);
-      accounts.push(...response.data);
-      socialAccounts = [...accounts];
-      renderProfileLinks();
-      more = hasNextPage(response);
-      page += 1;
-    } while (more);
+    const response = recoveredResponse || await cachedGitHub(
+      `${USER_API}/social_accounts?per_page=100&page=${page}`, Array.isArray,
+      cached => renderSocialPage(page, { ...cached, stale: true }),
+      refreshed => loadSocialLinks(page, refreshed));
+    renderSocialPage(page, response);
+    if (hasNextPage(response) && !socialPages.has(page + 1)) await loadSocialLinks(page + 1);
   } catch {
     // Profile and project requests remain independent of optional social links.
   }
